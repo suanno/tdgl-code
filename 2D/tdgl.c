@@ -84,15 +84,52 @@ char save_dir[MAX_BUFFER_SIZE] = ""; strcat(save_dir, simul_path); /* add the ex
 char state_dir[MAX_BUFFER_SIZE] = ""; strcat(state_dir, save_dir); strcat(state_dir, "/state.dat");
 N = loadState(state_dir, &h, &dx, &tmin);
 
-/*Read C(t)*/
-char fileCinName[MAX_BUFFER_SIZE] = ""; strcat(fileCinName, save_dir); strcat(fileCinName, "/fileCin.dat");
+/* Define C(t) */
 double* C;   //C[i]=C(t_i+dt)
 double* t_C; //Time of the C(t) values
+double Ampl, T, Cave;						// Amplitude, Half of the period and Average value of C(t)
 double Cprev;
 int nloop = 0;
-nloop = readC(fileCinName, &C, &t_C, &Cprev, tmin, tspan);
-if (nloop == 0) //Error (fileCin.dat too short)
-    return 0;
+if (argc == min_args + 1){
+	/* Read C(t) from file */
+	//char save_dir[MAX_BUFFER_SIZE] = "../../2D/.saves/";
+	char fileCinName[MAX_BUFFER_SIZE] = ""; strcat(fileCinName, save_dir); strcat(fileCinName, "/fileCin.dat");
+	nloop = readC(fileCinName, &C, &t_C, &Cprev, tmin, tspan);
+	if (nloop == 0){ //Error (fileCin.dat too short)
+		printf("fileCin.dat is TOO SHORT! or Not found!!");
+		return 0;
+	}
+	//printf("\n%d\n",nloop);
+}
+else{
+	/* C(t)=Cbar+Ampl*sin(2pi t/T) with Cbar, Ampl, T AND dt specified in the CMD */
+	int notsmoothC = 0;							// 1: C(t) starts from 0 at the beginning of CURRENT/LAST evolution
+												// 0: C(t) starts from zero at the beginning of the FISRT EVER evolution
+	Cave = (double)strtod(argv[3], &ptr);
+	Ampl = (double)strtod(argv[4], &ptr);
+	T = (double)strtod(argv[5], &ptr);
+	dt = (double)strtod(argv[6], &ptr);
+	if (argc > min_args + 1 + 4)
+		notsmoothC = atoi(argv[7]);
+
+	nloop = (int)(tspan/dt);
+	C = malloc(nloop*sizeof(double));
+	t_C = malloc(nloop*sizeof(double));
+	/*Define Cprev (C(t=0))*/
+	if(T > 0)
+		Cprev = Cave + Ampl*sin(2*pi*(tmin*notsmoothC)/T);
+	else
+		Cprev = Cave;
+	/*Define C(t)*/
+	for (int loop=0;loop<nloop;loop++){
+		t_C[loop] = tmin + (loop + 1)*dt;		/*C[loop] = C(t+dt), so it's NOT C(t)*/
+		if(T > 0)
+			C[loop]=Cave + Ampl*sin(2*pi*(t_C[loop]-tmin*notsmoothC)/T);
+		else							/*T < 0 means you want to keep C = Cave + Ampl costant*/
+			C[loop] = Cave;
+	}
+}
+
 
 /*State variables*/
 double** hfr = malloc(N*sizeof(double*));
@@ -166,7 +203,10 @@ double* Times = malloc(num_saves*sizeof(double)); /*Times of saves*/
 double* Cout = malloc(num_saves*sizeof(double)); 
 double* q2Ave = malloc(num_saves*sizeof(double)); 
 double* totlenght = malloc(num_saves*sizeof(double));
-double* totArea = malloc(num_saves*sizeof(double));
+//double* totArea = malloc(num_saves*sizeof(double));
+//double* radius = malloc(num_saves*sizeof(double));
+//double* kappa = malloc(num_saves*sizeof(double)); 
+//double* thickness = malloc(num_saves*sizeof(double));
 double* m2 = malloc(num_saves*sizeof(double));
 double* m4 = malloc(num_saves*sizeof(double));
 
@@ -273,17 +313,21 @@ for(loop=0;loop<nloop;loop++) {
     }
 
     //printf("%lf \n", time);
-    /* Measure Observables (instantaneous value)*/
+    /* Measure Observables (instantaneous value)
     if (loop >= ((double)nloop/num_saves)*index_saves){
         Times[index_saves] = time;
         q2Ave[index_saves] = calcq2ave(hfr, hfi, q2, N);
-        totlenght[index_saves] = calcCauchyCrofton(h, N, dx);
-        totArea[index_saves] = calcTotalArea(h, N, dx);
-        m2[index_saves] = calcm2(h, N);
-        m4[index_saves] = calcm4(h, N);
+        totlenght[index_saves] = calcCauchyCrofton(h,N,dx);
+        //totArea[index_saves] = calcTotalArea(h, N, dx);
+        //kappa[index_saves] = calcCurvatureHorizontalBand(h,N,dx);
+        //radius[index_saves] = calcRadiusCircularIsland(h, N, dx);
+        //thickness[index_saves] = calcThicknessHorizontalBand(h,N,dx);
+        m2[index_saves] = calcm2(h, N, time, Cave, Ampl, T);
+        m4[index_saves] = calcm4(h, N, time, Cave, Ampl, T);
+        
         index_saves = index_saves + 1;
     }
-    
+    */
 }
 
 tmax = time;
@@ -291,11 +335,14 @@ printf("\n Saving... tmax = %lf\n", tmax);
 
 writeState(state_dir,h,N,dx,tmax);
 
-save_observable(observables_file, save_dir, "fileQ2.dat", Times, q2Ave, num_saves, 1);
-save_observable(observables_file, save_dir, "fileTotlenght.dat", Times, totlenght, num_saves, 1);
-save_observable(observables_file, save_dir, "fileTotarea.dat", Times, totArea, num_saves, 1);
-save_observable(observables_file, save_dir, "filem2.dat", Times, m2, num_saves, 1);
-save_observable(observables_file, save_dir, "filem4.dat", Times, m4, num_saves, 1);
+//save_observable(observables_file, save_dir, "fileQ2.dat", Times, q2Ave, num_saves, 1);
+//save_observable(observables_file, save_dir, "fileTotlenght.dat", Times, totlenght, num_saves, 1);
+//save_observable(observables_file, save_dir, "fileRadius.dat", Times, radius, num_saves, 1);
+//save_observable(observables_file, save_dir, "fileKappa.dat", Times, kappa, num_saves, 1);
+//save_observable(observables_file, save_dir, "fileTotarea.dat", Times, totArea, num_saves, 1);
+//save_observable(observables_file, save_dir, "fileThickness.dat", Times, thickness, num_saves, 1);
+//save_observable_sci(observables_file, save_dir, "filem2.dat", Times, m2, num_saves, 1);
+//save_observable_sci(observables_file, save_dir, "filem4.dat", Times, m4, num_saves, 1);
 //calcstructure_fact(hfr, hfi, N, structure_fac);
 
 fftw_destroy_plan(pf);
@@ -320,6 +367,8 @@ free(ffr);
 free(qfr);
 free(q2);
 free(integ_coef);
+free(m2);
+free(m4);
 /*
 free(qxhfr);
 free(qxhfi);

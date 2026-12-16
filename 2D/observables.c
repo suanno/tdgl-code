@@ -136,28 +136,68 @@ double calcCauchyCrofton(double** u, int N, double dx){
     return average_lenght/4;
 }
 
-// Moments
-double calcm2(double** h, int N){
+// Moments of Psi (the function are defined for C(t)=C0+A*sin2pit/T)
+double calcm2(double** h, int N, double t, double C0, double A, double T){
     // Calculate the second moment of phi (not of g!):
     double sum = 0;
+    double expB_ = exp(-(C0*t+A*T/(2*pi)*(1-cos(2*pi*t/T))));
+    double psi = 0;
     for(int i=0;i<N;i++) {
         for(int j=0;j<N;j++) {
-            sum = sum + h[i][j]*h[i][j];
+            psi = h[i][j]*expB_;
+            sum = sum + psi*psi;
         }
     }
     return 0.5*sum/(N*N);
 }
 
-double calcm4(double** h, int N){
+double calcm4(double** h, int N, double t, double C0, double A, double T){
 
 	// Calculate the second moment of phi (not of g!):
 	double sum = 0;
+    double expB_ = exp(-(C0*t+A*T/(2*pi)*(1-cos(2*pi*t/T))));
+    double psi = 0;
     for(int i=0;i<N;i++) {
         for(int j=0;j<N;j++) {
-		    sum = sum + h[i][j]*h[i][j]*h[i][j]*h[i][j];
+            psi = h[i][j]*expB_;
+		    sum = sum + psi*psi*psi*psi;
         }
 	}
 	return sum/(N*N);
+}
+
+double calcThicknessHorizontalBand(double** h, int N, double dx){
+    // Estimate the radius of a circular island (centered at the origin) by estimating the distance between the zeros
+    // of u(x.y) along an horizontal line passing through the origin
+    double central_plateau,x1,x2,u1,u2,xk;
+    double thickness = 0;
+    int middle_index = (int)(N/2);
+    int i = middle_index;
+    int found_zero = 0;
+	xk = 0; // (right) kink position
+    central_plateau = h[i][i];
+
+    //Vertical line
+    found_zero = 0;
+    i = middle_index;
+	while (i < N && found_zero == 0){
+	    // Estimate the position of the zero x=xk (y0=0) with a linear fit
+		// We store the value of y(=u) until it changes sign, so we can use the previous value to do the fit
+		if (h[middle_index][i]*central_plateau < 0){  //as soon as u<0 if the central plateau is >0; as soon as u>0 if the central plateau is <0 
+			x1 = x2;
+			x2 = (i-(int)(N/2))*dx;
+			u1 = u2;
+			u2 = h[middle_index][i];
+			xk = x1 + (u1/(u1-u2))*dx;
+			//printf("%lf\n", u1*u2);
+			thickness = 2*xk;
+            found_zero = 1;
+		}
+		x2 = (i-(int)(N/2))*dx;
+		u2 = h[middle_index][i];
+		i = i + 1;
+	}
+    return thickness;   
 }
 
 double calcRadiusCircularIsland(double** h, int N, double dx){
@@ -308,6 +348,49 @@ int measureRadiusCircularIsland(double**u, int N, double dx, double*x0, double*u
 	return 0;
 }
 
+
+double calcKappa(double **h, int i, int j, int N, double dx)
+{
+    // axis 1 = x, axis 0 = y
+
+    double hx = (h[i][j+1] - h[i][j-1]) / (2.0 * dx);
+    double hy = (h[i+1][j] - h[i-1][j]) / (2.0 * dx);
+
+    double hxx = (h[i][j+1] - 2.0*h[i][j] + h[i][j-1])
+                 / (dx * dx);
+
+    double hyy = (h[i+1][j] - 2.0*h[i][j] + h[i-1][j])
+                 / (dx * dx);
+
+    double hxy = (h[i+1][j+1] - h[i+1][j-1]
+                - h[i-1][j+1] + h[i-1][j-1])
+                 / (4.0 * dx * dx);
+
+    double grad2 = hx*hx + hy*hy;
+
+    return (hyy * hx*hx
+          - 2.0 * hxy * hx * hy
+          + hxx * hy*hy)
+          / pow(grad2 + 1e-12, 1.5);
+}
+
+
+double calcCurvatureHorizontalBand(double **h, int N, double dx)
+{
+    int mid = N / 2;
+    double kappa_interface = 0;
+    // j = N/2, varying i
+    // Python equivalent: kappa[:, mid]
+    for (int i = 2; i < N - 1; i++) {
+
+        double kappa = (calcKappa(h, i, mid, N, dx)+ calcKappa(h, i-1, mid, N, dx))/2;
+
+        if (h[i][mid]*h[i-1][mid]<0)
+            kappa_interface = kappa_interface+kappa;
+    }
+    return kappa_interface/2;   // As there are 2 interfaces along the y=0 line!
+}
+
 double calcellDW(double** hfr, double** hfi, double** q2, int N, double dx){
     double grad2_integral = 0;
     for(int i=0;i<N;i++) {
@@ -366,6 +449,25 @@ int save_observable(FILE* dest_file, char* save_dir, char* obs_name, double* obs
         x = obsx[i];
         y = obsy[i];
         fprintf(dest_file, "%.5f %.20f\n", x, y);
+    }
+    fclose(dest_file);
+    return 1;
+}
+int save_observable_sci(FILE* dest_file, char* save_dir, char* obs_name, double* obsx, double* obsy, int len, int append){
+    // The y value is saved with scientific notation
+    double x, y;
+    char obs_dir[MAX_BUFFER_SIZE] = "";
+    strcat(obs_dir, save_dir);
+    strcat(obs_dir, "/");
+    strcat(obs_dir, obs_name);
+	if (append == 1)
+    	dest_file = fopen(obs_dir, "a");
+	else
+    	dest_file = fopen(obs_dir, "w");
+    for (int i=0; i<len; i++){
+        x = obsx[i];
+        y = obsy[i];
+        fprintf(dest_file, "%.5f %.20e\n", x, y);
     }
     fclose(dest_file);
     return 1;

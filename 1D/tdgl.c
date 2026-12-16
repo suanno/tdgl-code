@@ -139,8 +139,10 @@ if (nloop < num_saves)
 num_saves = nloop;
 int index_saves = 0;
 double* Times = malloc(num_saves*sizeof(double)); /*Times of saves*/
-double* q2Ave = malloc(num_saves*sizeof(double));
-double* num_kinks = malloc(num_saves*sizeof(double));
+//double* q2Ave = malloc(num_saves*sizeof(double));
+//double* m2 = malloc(num_saves*sizeof(double));
+//double* m4 = malloc(num_saves*sizeof(double));
+double* u0_twokinks = malloc(num_saves*sizeof(double));	// Amplitude of the twokink profile (u at x=L/2)
 
 /*State variables*/
 double* x = malloc(N*sizeof(double));
@@ -190,6 +192,10 @@ d2coef[i]=-qfr[i]*qfr[i];	//-q^2
 /* EVOLUTION CODE */
 tmax = tmin + tspan;
 double ttime = tmin;
+
+printf("\n Starting evolution...\n");
+
+printf("Number time steps going to simulate = %d\n", nloop);
 
 /*Time loop*/
 for (int loop = 0; loop < nloop; loop++){
@@ -262,14 +268,17 @@ for (int loop = 0; loop < nloop; loop++){
 	if (loop >= ((double)nloop/num_saves)*index_saves){
 		//printf("%lf\n",ttime);
 		Times[index_saves] = ttime;	
-		q2Ave[index_saves] = calcq2ave(ufr, ufi, d2coef, N, dx);
-		num_kinks[index_saves] = calcnum_kiks(u, N);
+		//q2Ave[index_saves] = calcq2ave(ufr, ufi, d2coef, N, dx);
+		//num_kinks[index_saves] = calcnum_kiks(u, N);
 		
 		/*IF num kinks = 0, stop simulation!
 		if (num_kinks[index_saves] == 0){
 			num_saves = index_saves+1;
 			loop = nloop;	// Stop simulation
 		}*/
+		//m2[index_saves] = calcm2(u, N);
+		//m4[index_saves] = calcm4(u, N);
+		u0_twokinks[index_saves] = u[(int)(N/2)];	// Amplitude of the twokink profile (u at x=L/2)
 		//sigma2ave[index_saves] = calcaverage_sigma2(x, u, ux, N, dx);
 		//u0_twokinks[index_saves] = u[(int)(N/2)];	// Amplitude of the twokink profile (u at x=L/2)
 		//uave[index_saves] = calcaverage(ufr, ufi, N, dx);
@@ -293,8 +302,10 @@ writeState(state_dir, u, N, dx, tmax);
 FILE* varfile;
 /*Save the measured observables as a function of time*/
 save_observable(varfile, save_dir, "fileCout.dat", t_C, C, num_saves, 1);
-save_observable(varfile, save_dir, "fileq2Aveout.dat", Times, q2Ave, num_saves, 1);
-save_observable(varfile, save_dir, "filenumkinks.dat", Times, num_kinks, num_saves, 1);
+//save_observable(varfile, save_dir, "fileq2Aveout.dat", Times, q2Ave, num_saves, 1);
+//save_observable(varfile, save_dir, "filem2.dat", Times, m2, num_saves, 1);
+//save_observable(varfile, save_dir, "filem4.dat", Times, m4, num_saves, 1);
+save_observable(varfile, save_dir, "fileu0.dat", Times, u0_twokinks, num_saves, 1);
 
 /*Clear memory*/
 fftw_destroy_plan(pf);
@@ -320,8 +331,7 @@ free(d2coef);
 free(integ_coef);
 
 free(Times);
-free(q2Ave);
-free(num_kinks);
+free(u0_twokinks);
 //free(kink_dist);
 //free(sigma2ave);
 //free(uave);

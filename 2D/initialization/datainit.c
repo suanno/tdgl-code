@@ -43,8 +43,11 @@ N = (int)strtod(argv[1], &ptr);
 bias = strtod(argv[2], &ptr);
 u0 = strtod(argv[3], &ptr);
 simul_path = argv[4];
+if (argc > n_args)
+    dx = strtod(argv[5], &ptr);
+else
+    dx = 0.1;
 
-dx = 0.1;
 /* Read parameters from params.txt
 FILE *fileparams;
 fileparams = fopen("params.txt", "r");

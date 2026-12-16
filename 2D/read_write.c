@@ -110,7 +110,7 @@ int writeState(char* fileStatePath, double**h, int N, double dx, double tmax){
             x = i*dx;
             y = j*dx;
             z = h[i][j];
-            fprintf(filefinalstate, "%.20f %.20f %.20f\n", x, y, z);
+            fprintf(filefinalstate, "%.20f %.20f %.20e\n", x, y, z);
         }
     }
     fclose(filefinalstate);

@@ -113,7 +113,7 @@ double calcIntu(double* u, int N){
 	return sum/N;
 }
 
-// Moments
+// Moments of phi (NOT PSI!!!)
 double calcm2(double* u, int N){
 	// Calculate the second moment of phi (not of g!):
 	double sum = 0;
